@@ -75,6 +75,27 @@ class Settings(BaseSettings):
 
         return value
 
+    @field_validator("ollama_url")
+    @classmethod
+    def validate_ollama_url(cls, value: str, info) -> str:
+        if info.data.get("environment") == "production":
+            hostname = urlparse(value).hostname
+
+            if hostname:
+                try:
+                    address = ipaddress.ip_address(hostname)
+                except ValueError:
+                    address = None
+
+                if hostname.lower() == "localhost" or (
+                    address is not None and address.is_loopback
+                ):
+                    raise ValueError(
+                        "Production Ollama URL cannot use localhost."
+                    )
+
+        return value
+
     @field_validator("access_token_expire_minutes")
     @classmethod
     def validate_access_token_expire_minutes(cls, value: int) -> int:
