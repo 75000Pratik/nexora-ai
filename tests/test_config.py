@@ -124,3 +124,30 @@ def test_settings_rejects_invalid_rate_limit(field_name):
             database_url="sqlite://",
             **{field_name: "invalid-rate-limit"},
         )
+
+
+def test_settings_rejects_localhost_qdrant_url_in_production():
+    with pytest.raises(
+        ValidationError,
+        match="localhost",
+    ):
+        Settings(
+            _env_file=None,
+            jwt_secret_key="a" * 43,
+            database_url="sqlite://",
+            environment="production",
+            qdrant_url="http://localhost:6333",
+        )
+
+def test_settings_rejects_loopback_ip_qdrant_url_in_production():
+    with pytest.raises(
+        ValidationError,
+        match="localhost",
+    ):
+        Settings(
+            _env_file=None,
+            jwt_secret_key="a" * 43,
+            database_url="sqlite://",
+            environment="production",
+            qdrant_url="http://127.0.0.2:6333",
+        )

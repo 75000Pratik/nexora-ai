@@ -1,9 +1,9 @@
+import ipaddress
 import math
+from typing import Literal
+from urllib.parse import urlparse
 
 from limits.util import parse_many
-
-from typing import Literal
-
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -51,6 +51,27 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "Production JWT secret must be at least 43 characters long."
                 )
+
+        return value
+
+    @field_validator("qdrant_url")
+    @classmethod
+    def validate_qdrant_url(cls, value: str, info) -> str:
+        if info.data.get("environment") == "production":
+            hostname = urlparse(value).hostname
+
+            if hostname:
+                try:
+                    address = ipaddress.ip_address(hostname)
+                except ValueError:
+                    address = None
+
+                if hostname.lower() == "localhost" or (
+                    address is not None and address.is_loopback
+                ):
+                    raise ValueError(
+                        "Production Qdrant URL cannot use localhost."
+                    )
 
         return value
 
