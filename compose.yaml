@@ -35,10 +35,16 @@ services:
     build: .
     image: nexora-ai:latest
     restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
     env_file:
       - .env.compose
     ports:
       - "8000:8000"
+    volumes:
+      - uploads_data:/app/uploads
+      - ./.docker-cache/huggingface:/home/appuser/.cache/huggingface
     depends_on:
       postgres:
         condition: service_healthy
@@ -52,3 +58,4 @@ volumes:
   qdrant_storage:
     external: true
     name: nexora_qdrant_storage
+  uploads_data:

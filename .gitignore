@@ -48,3 +48,5 @@ uploads/
 *.temp
 # Database backups
 *.dump
+
+.docker-cache/
