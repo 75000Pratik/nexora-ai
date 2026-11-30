@@ -100,8 +100,6 @@ def test_settings_rejects_short_jwt_secret_in_production():
     "invalid_score",
     [float("nan"), float("inf"), float("-inf")],
 )
-
-
 def test_settings_rejects_non_finite_reranking_min_score(invalid_score):
     with pytest.raises(
         ValidationError,
@@ -114,12 +112,11 @@ def test_settings_rejects_non_finite_reranking_min_score(invalid_score):
             reranking_min_score=invalid_score,
         )
 
+
 @pytest.mark.parametrize(
     "field_name",
     ["ask_rate_limit", "search_rate_limit", "upload_rate_limit"],
 )
-
-
 def test_settings_rejects_invalid_rate_limit(field_name):
     with pytest.raises(ValidationError):
         Settings(
@@ -185,4 +182,34 @@ def test_settings_rejects_loopback_ip_ollama_url_in_production():
             environment="production",
             qdrant_url="http://qdrant:6333",
             ollama_url="http://127.0.0.2:11434",
+        )
+
+
+def test_settings_rejects_unsupported_qdrant_scheme_in_production():
+    with pytest.raises(
+        ValidationError,
+        match="HTTP or HTTPS",
+    ):
+        Settings(
+            _env_file=None,
+            jwt_secret_key="a" * 43,
+            database_url="sqlite://",
+            environment="production",
+            qdrant_url="ftp://qdrant:6333",
+            ollama_url="http://ollama:11434",
+        )
+
+
+def test_settings_rejects_unsupported_ollama_scheme_in_production():
+    with pytest.raises(
+        ValidationError,
+        match="HTTP or HTTPS",
+    ):
+        Settings(
+            _env_file=None,
+            jwt_secret_key="a" * 43,
+            database_url="sqlite://",
+            environment="production",
+            qdrant_url="http://qdrant:6333",
+            ollama_url="ftp://ollama:11434",
         )

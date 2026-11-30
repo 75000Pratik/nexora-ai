@@ -35,6 +35,7 @@ class Settings(BaseSettings):
             raise ValueError(
                 "JWT secret key must be at least 32 characters long."
             )
+
         if info.data.get("environment") == "production":
             placeholders = {
                 "your-secret-key-change-me-123456",
@@ -47,6 +48,7 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "Production JWT secret cannot be a placeholder."
                 )
+
             if len(value) < 43:
                 raise ValueError(
                     "Production JWT secret must be at least 43 characters long."
@@ -58,7 +60,14 @@ class Settings(BaseSettings):
     @classmethod
     def validate_qdrant_url(cls, value: str, info) -> str:
         if info.data.get("environment") == "production":
-            hostname = urlparse(value).hostname
+            parsed_url = urlparse(value)
+
+            if parsed_url.scheme.lower() not in {"http", "https"}:
+                raise ValueError(
+                    "Production Qdrant URL must use HTTP or HTTPS."
+                )
+
+            hostname = parsed_url.hostname
 
             if hostname:
                 try:
@@ -79,7 +88,14 @@ class Settings(BaseSettings):
     @classmethod
     def validate_ollama_url(cls, value: str, info) -> str:
         if info.data.get("environment") == "production":
-            hostname = urlparse(value).hostname
+            parsed_url = urlparse(value)
+
+            if parsed_url.scheme.lower() not in {"http", "https"}:
+                raise ValueError(
+                    "Production Ollama URL must use HTTP or HTTPS."
+                )
+
+            hostname = parsed_url.hostname
 
             if hostname:
                 try:
