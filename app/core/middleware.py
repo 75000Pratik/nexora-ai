@@ -29,9 +29,22 @@ class RequestIDMiddleware(BaseHTTPMiddleware):
 
         request.state.request_id = request_id
 
-        response = await call_next(request)
-
-        duration_ms = (time.perf_counter() - start_time) * 1000
+        try:
+            response = await call_next(request)
+        except Exception:
+            duration_ms = (time.perf_counter() - start_time) * 1000
+            logger.exception(
+                "Request failed",
+                extra={
+                    "request_id": request_id,
+                    "method": request.method,
+                    "path": request.url.path,
+                    "duration_ms": round(duration_ms, 2),
+                },
+            )
+            raise
+        else:
+            duration_ms = (time.perf_counter() - start_time) * 1000
 
         logger.info(
             "Request completed",
