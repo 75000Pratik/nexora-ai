@@ -7,6 +7,7 @@ from app.api import health
 
 from fastapi.testclient import TestClient
 
+from app.core.metrics import request_metrics
 from app.core.logging_config import JSONFormatter
 from app.main import app
 
@@ -180,3 +181,21 @@ def test_readiness_check_when_qdrant_is_unavailable(monkeypatch):
             "ollama": True,
         },
     }
+
+
+def test_metrics_endpoint_does_not_count_itself():
+    before = request_metrics.get_metrics()["total_requests"]
+
+    response = client.get("/metrics")
+
+    after = request_metrics.get_metrics()["total_requests"]
+
+    assert response.status_code == 200
+    assert response.json().keys() == {
+        "total_requests",
+        "server_errors",
+        "average_latency_ms",
+        "p95_latency_ms",
+        "latency_sample_size",
+    }
+    assert after == before

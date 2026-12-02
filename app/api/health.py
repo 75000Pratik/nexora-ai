@@ -8,7 +8,7 @@ from sqlalchemy import text
 from app.api.documents import vector_store
 from app.core.config import settings
 from app.core.database import engine
-
+from app.core.metrics import request_metrics
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -21,6 +21,11 @@ def health_check():
         "service": "nexora-ai",
         "environment": settings.environment,
     }
+
+
+@router.get("/metrics")
+def metrics_check():
+    return request_metrics.get_metrics()
 
 
 @router.get("/ready")

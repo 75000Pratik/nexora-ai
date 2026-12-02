@@ -3,6 +3,7 @@ import re
 import time
 import uuid
 
+from app.core.metrics import request_metrics
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import Response
@@ -33,6 +34,11 @@ class RequestIDMiddleware(BaseHTTPMiddleware):
             response = await call_next(request)
         except Exception:
             duration_ms = (time.perf_counter() - start_time) * 1000
+            if request.url.path != "/metrics":
+                request_metrics.record_request(
+                    status_code=500,
+                    duration_ms=duration_ms,
+                )
             logger.exception(
                 "Request failed",
                 extra={
@@ -45,6 +51,11 @@ class RequestIDMiddleware(BaseHTTPMiddleware):
             raise
         else:
             duration_ms = (time.perf_counter() - start_time) * 1000
+            if request.url.path != "/metrics":
+                request_metrics.record_request(
+                    status_code=response.status_code,
+                    duration_ms=duration_ms,
+                )
 
         logger.info(
             "Request completed",
