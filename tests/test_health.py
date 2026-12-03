@@ -199,3 +199,56 @@ def test_metrics_endpoint_does_not_count_itself():
         "latency_sample_size",
     }
     assert after == before
+
+def test_readiness_check_when_ollama_is_unavailable(monkeypatch, caplog):
+    class FakeConnection:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc_value, traceback):
+            pass
+
+        def execute(self, statement):
+            return 1
+
+    monkeypatch.setattr(
+        health.engine,
+        "connect",
+        lambda: FakeConnection(),
+    )
+
+    monkeypatch.setattr(
+        health.vector_store.client,
+        "get_collections",
+        lambda: [],
+    )
+
+    def raise_ollama_error(url, timeout):
+        raise health.httpx.ConnectError("Ollama unavailable")
+
+    monkeypatch.setattr(
+        health.httpx,
+        "get",
+        raise_ollama_error,
+    )
+
+    with caplog.at_level(logging.WARNING, logger="app.api.health"):
+        response = client.get("/ready")
+
+    assert response.status_code == 503
+    assert response.json()["checks"] == {
+        "database": True,
+        "qdrant": True,
+        "ollama": False,
+    }
+
+    ollama_records = [
+        record
+        for record in caplog.records
+        if record.name == "app.api.health"
+        and record.getMessage().startswith("Ollama readiness check failed")
+    ]
+
+    assert len(ollama_records) == 1
+    assert ollama_records[0].levelname == "WARNING"
+

@@ -57,6 +57,8 @@ def readiness_check():
         )
         response.raise_for_status()
         checks["ollama"] = True
+    except (httpx.ConnectError, httpx.TimeoutException) as exc:
+        logger.warning("Ollama readiness check failed: %s", exc)
     except Exception:
         logger.exception("Ollama readiness check failed")
 
@@ -69,3 +71,5 @@ def readiness_check():
             "checks": checks,
         },
     )
+
+
