@@ -3,6 +3,7 @@ import re
 import time
 import uuid
 
+from app.core.alerting import alert_manager
 from app.core.metrics import request_metrics
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
@@ -35,10 +36,12 @@ class RequestIDMiddleware(BaseHTTPMiddleware):
         except Exception:
             duration_ms = (time.perf_counter() - start_time) * 1000
             if request.url.path != "/metrics":
-                request_metrics.record_request(
+                p95_latency_ms = request_metrics.record_request(
                     status_code=500,
                     duration_ms=duration_ms,
                 )
+                alert_manager.check_latency(p95_latency_ms)
+                alert_manager.record_request(status_code=500)
             logger.exception(
                 "Request failed",
                 extra={
@@ -52,11 +55,12 @@ class RequestIDMiddleware(BaseHTTPMiddleware):
         else:
             duration_ms = (time.perf_counter() - start_time) * 1000
             if request.url.path != "/metrics":
-                request_metrics.record_request(
+                p95_latency_ms = request_metrics.record_request(
                     status_code=response.status_code,
                     duration_ms=duration_ms,
                 )
-
+                alert_manager.check_latency(p95_latency_ms)
+                alert_manager.record_request(status_code=response.status_code)
         logger.info(
             "Request completed",
             extra={

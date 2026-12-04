@@ -1,4 +1,3 @@
-
 import math
 import threading
 from collections import deque
@@ -15,7 +14,7 @@ class RequestMetrics:
         self,
         status_code: int,
         duration_ms: float,
-    ) -> None:
+    ) -> float:
         with self._lock:
             self._total_requests += 1
 
@@ -23,6 +22,15 @@ class RequestMetrics:
                 self._server_errors += 1
 
             self._durations.append(duration_ms)
+
+            durations = sorted(self._durations)
+
+            p95_ms = (
+                durations[math.ceil(0.95 * len(durations)) - 1]
+                if durations else 0.0
+            )
+
+            return round(p95_ms, 2)
 
     def get_metrics(self) -> dict:
         with self._lock:
