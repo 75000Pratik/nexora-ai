@@ -225,7 +225,6 @@ def test_readiness_check_when_ollama_is_unavailable(monkeypatch, caplog):
 
     def raise_ollama_error(url, timeout):
         raise health.httpx.ConnectError("Ollama unavailable")
-
     monkeypatch.setattr(
         health.httpx,
         "get",

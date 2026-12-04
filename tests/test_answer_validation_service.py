@@ -605,3 +605,27 @@ def test_are_citations_supported_rejects_whitespace_verdict():
     )
 
     assert result is False
+
+
+def test_extract_cited_claims_splits_lowercase_sentence_after_citation():
+    result = AnswerValidationService._extract_cited_claims(
+        answer=(
+            "The first claim is supported. [Source 1] "
+            "the second claim is unsupported. [Source 2]"
+        ),
+        sources=[
+            "Evidence for first claim.",
+            "Evidence for second claim.",
+        ],
+    )
+
+    assert result == [
+        (
+            "The first claim is supported.",
+            ["Evidence for first claim."],
+        ),
+        (
+            "the second claim is unsupported.",
+            ["Evidence for second claim."],
+        ),
+    ]

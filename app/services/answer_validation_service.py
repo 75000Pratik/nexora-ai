@@ -35,7 +35,7 @@ class AnswerValidationService:
         claims = []
 
         sentences = re.split(
-            r"(?<=[.!?])\s+(?!\[Source\b)|(?<=\])\s+(?=[A-Z])",
+            r"(?<=[.!?])\s+(?!\[Source\b)|(?<=\])\s+(?=[A-Za-z])",
             answer.strip(),
         )
 
