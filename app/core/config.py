@@ -69,6 +69,11 @@ class Settings(BaseSettings):
 
             hostname = parsed_url.hostname
 
+            if not hostname:
+                raise ValueError(
+                    "Production Qdrant URL must include a hostname."
+                )
+
             if hostname:
                 try:
                     address = ipaddress.ip_address(hostname)
@@ -96,6 +101,11 @@ class Settings(BaseSettings):
                 )
 
             hostname = parsed_url.hostname
+
+            if not hostname:
+                raise ValueError(
+                    "Production Ollama URL must include a hostname."
+                )
 
             if hostname:
                 try:
