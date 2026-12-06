@@ -331,3 +331,63 @@ def test_settings_rejects_out_of_range_ollama_port_in_production():
             qdrant_url="http://qdrant:6333",
             ollama_url="http://ollama:70000",
         )
+
+
+def test_settings_rejects_qdrant_url_with_query_in_production():
+    with pytest.raises(
+        ValidationError,
+        match="Production Qdrant URL cannot contain query strings or fragments.",
+    ):
+        Settings(
+            _env_file=None,
+            jwt_secret_key="a" * 43,
+            database_url="sqlite://",
+            environment="production",
+            qdrant_url="http://qdrant:6333?token=test",
+            ollama_url="http://ollama:11434",
+        )
+
+
+def test_settings_rejects_qdrant_url_with_fragment_in_production():
+    with pytest.raises(
+        ValidationError,
+        match="Production Qdrant URL cannot contain query strings or fragments.",
+    ):
+        Settings(
+            _env_file=None,
+            jwt_secret_key="a" * 43,
+            database_url="sqlite://",
+            environment="production",
+            qdrant_url="http://qdrant:6333#internal",
+            ollama_url="http://ollama:11434",
+        )
+
+
+def test_settings_rejects_ollama_url_with_query_in_production():
+    with pytest.raises(
+        ValidationError,
+        match="Production Ollama URL cannot contain query strings or fragments.",
+    ):
+        Settings(
+            _env_file=None,
+            jwt_secret_key="a" * 43,
+            database_url="sqlite://",
+            environment="production",
+            qdrant_url="http://qdrant:6333",
+            ollama_url="http://ollama:11434?token=test",
+        )
+
+
+def test_settings_rejects_ollama_url_with_fragment_in_production():
+    with pytest.raises(
+        ValidationError,
+        match="Production Ollama URL cannot contain query strings or fragments.",
+    ):
+        Settings(
+            _env_file=None,
+            jwt_secret_key="a" * 43,
+            database_url="sqlite://",
+            environment="production",
+            qdrant_url="http://qdrant:6333",
+            ollama_url="http://ollama:11434#internal",
+        )

@@ -72,6 +72,11 @@ class Settings(BaseSettings):
                     "Production Qdrant URL cannot contain credentials."
                 )
 
+            if parsed_url.query or parsed_url.fragment:
+                raise ValueError(
+                    "Production Qdrant URL cannot contain query strings or fragments."
+                )
+
             try:
                 parsed_url.port
             except ValueError as exc:
@@ -115,6 +120,11 @@ class Settings(BaseSettings):
             if parsed_url.username or parsed_url.password:
                 raise ValueError(
                     "Production Ollama URL cannot contain credentials."
+                )
+
+            if parsed_url.query or parsed_url.fragment:
+                raise ValueError(
+                    "Production Ollama URL cannot contain query strings or fragments."
                 )
 
             try:
