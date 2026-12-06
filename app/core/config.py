@@ -67,6 +67,13 @@ class Settings(BaseSettings):
                     "Production Qdrant URL must use HTTP or HTTPS."
                 )
 
+            try:
+                parsed_url.port
+            except ValueError as exc:
+                raise ValueError(
+                    "Production Qdrant URL must use a valid port."
+                ) from exc
+
             hostname = parsed_url.hostname
 
             if not hostname:
@@ -99,6 +106,13 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "Production Ollama URL must use HTTP or HTTPS."
                 )
+
+            try:
+                parsed_url.port
+            except ValueError as exc:
+                raise ValueError(
+                    "Production Ollama URL must use a valid port."
+                ) from exc
 
             hostname = parsed_url.hostname
 

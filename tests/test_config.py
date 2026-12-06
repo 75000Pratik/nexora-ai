@@ -243,3 +243,33 @@ def test_settings_rejects_ollama_url_without_hostname_in_production():
             qdrant_url="http://qdrant:6333",
             ollama_url="http:///",
         )
+
+
+def test_settings_rejects_invalid_qdrant_port_in_production():
+    with pytest.raises(
+        ValidationError,
+        match="must use a valid port",
+    ):
+        Settings(
+            _env_file=None,
+            jwt_secret_key="a" * 43,
+            database_url="sqlite://",
+            environment="production",
+            qdrant_url="http://qdrant:abc",
+            ollama_url="http://ollama:11434",
+        )
+
+
+def test_settings_rejects_invalid_ollama_port_in_production():
+    with pytest.raises(
+        ValidationError,
+        match="must use a valid port",
+    ):
+        Settings(
+            _env_file=None,
+            jwt_secret_key="a" * 43,
+            database_url="sqlite://",
+            environment="production",
+            qdrant_url="http://qdrant:6333",
+            ollama_url="http://ollama:abc",
+        )
