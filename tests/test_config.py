@@ -273,3 +273,31 @@ def test_settings_rejects_invalid_ollama_port_in_production():
             qdrant_url="http://qdrant:6333",
             ollama_url="http://ollama:abc",
         )
+
+
+def test_settings_rejects_qdrant_url_with_credentials_in_production():
+    with pytest.raises(
+        ValidationError,
+        match="Production Qdrant URL cannot contain credentials.",
+    ):
+        Settings(
+            _env_file=None,
+            jwt_secret_key="a" * 43,
+            database_url="sqlite://",
+            environment="production",
+            qdrant_url="http://user:password@qdrant:6333",
+        )
+
+
+def test_settings_rejects_ollama_url_with_credentials_in_production():
+    with pytest.raises(
+        ValidationError,
+        match="Production Ollama URL cannot contain credentials.",
+    ):
+        Settings(
+            _env_file=None,
+            jwt_secret_key="a" * 43,
+            database_url="sqlite://",
+            environment="production",
+            ollama_url="http://user:password@ollama:11434",
+        )

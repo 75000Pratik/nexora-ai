@@ -67,6 +67,11 @@ class Settings(BaseSettings):
                     "Production Qdrant URL must use HTTP or HTTPS."
                 )
 
+            if parsed_url.username or parsed_url.password:
+                raise ValueError(
+                    "Production Qdrant URL cannot contain credentials."
+                )
+
             try:
                 parsed_url.port
             except ValueError as exc:
@@ -105,6 +110,11 @@ class Settings(BaseSettings):
             if parsed_url.scheme.lower() not in {"http", "https"}:
                 raise ValueError(
                     "Production Ollama URL must use HTTP or HTTPS."
+                )
+
+            if parsed_url.username or parsed_url.password:
+                raise ValueError(
+                    "Production Ollama URL cannot contain credentials."
                 )
 
             try:
