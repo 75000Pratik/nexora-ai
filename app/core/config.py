@@ -91,18 +91,19 @@ class Settings(BaseSettings):
                     "Production Qdrant URL must include a hostname."
                 )
 
-            if hostname:
-                try:
-                    address = ipaddress.ip_address(hostname)
-                except ValueError:
-                    address = None
+            normalized_hostname = hostname.rstrip(".").lower()
 
-                if hostname.lower() == "localhost" or (
-                    address is not None and address.is_loopback
-                ):
-                    raise ValueError(
-                        "Production Qdrant URL cannot use localhost."
-                    )
+            try:
+                address = ipaddress.ip_address(normalized_hostname)
+            except ValueError:
+                address = None
+
+            if normalized_hostname == "localhost" or (
+                address is not None and address.is_loopback
+            ):
+                raise ValueError(
+                    "Production Qdrant URL cannot use localhost."
+                )
 
         return value
 
@@ -141,18 +142,19 @@ class Settings(BaseSettings):
                     "Production Ollama URL must include a hostname."
                 )
 
-            if hostname:
-                try:
-                    address = ipaddress.ip_address(hostname)
-                except ValueError:
-                    address = None
+            normalized_hostname = hostname.rstrip(".").lower()
 
-                if hostname.lower() == "localhost" or (
-                    address is not None and address.is_loopback
-                ):
-                    raise ValueError(
-                        "Production Ollama URL cannot use localhost."
-                    )
+            try:
+                address = ipaddress.ip_address(normalized_hostname)
+            except ValueError:
+                address = None
+
+            if normalized_hostname == "localhost" or (
+                address is not None and address.is_loopback
+            ):
+                raise ValueError(
+                    "Production Ollama URL cannot use localhost."
+                )
 
         return value
 

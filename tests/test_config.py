@@ -391,3 +391,18 @@ def test_settings_rejects_ollama_url_with_fragment_in_production():
             qdrant_url="http://qdrant:6333",
             ollama_url="http://ollama:11434#internal",
         )
+
+
+def test_settings_rejects_qdrant_trailing_dot_localhost_in_production():
+    with pytest.raises(
+        ValidationError,
+        match="cannot use localhost",
+    ):
+        Settings(
+            _env_file=None,
+            jwt_secret_key="a" * 43,
+            database_url="sqlite://",
+            environment="production",
+            qdrant_url="http://localhost.:6333",
+            ollama_url="http://ollama:11434",
+        )
