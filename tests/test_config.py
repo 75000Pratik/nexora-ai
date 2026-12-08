@@ -421,3 +421,33 @@ def test_settings_rejects_ollama_trailing_dot_localhost_in_production():
             qdrant_url="http://qdrant:6333",
             ollama_url="http://localhost.:11434",
         )
+
+
+def test_settings_rejects_qdrant_url_with_whitespace_in_hostname():
+    with pytest.raises(
+        ValidationError,
+        match="must use a valid hostname",
+    ):
+        Settings(
+            _env_file=None,
+            jwt_secret_key="a" * 43,
+            database_url="sqlite://",
+            environment="production",
+            qdrant_url="http://qdrant host:6333",
+            ollama_url="http://ollama:11434",
+        )
+
+
+def test_settings_rejects_ollama_url_with_whitespace_in_hostname():
+    with pytest.raises(
+        ValidationError,
+        match="must use a valid hostname",
+    ):
+        Settings(
+            _env_file=None,
+            jwt_secret_key="a" * 43,
+            database_url="sqlite://",
+            environment="production",
+            qdrant_url="http://qdrant:6333",
+            ollama_url="http://ollama host:11434",
+        )

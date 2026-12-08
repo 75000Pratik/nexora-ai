@@ -1,5 +1,6 @@
 import ipaddress
 import math
+import re
 from typing import Literal
 from urllib.parse import urlparse
 
@@ -105,6 +106,30 @@ class Settings(BaseSettings):
                     "Production Qdrant URL cannot use localhost."
                 )
 
+            if address is None:
+                try:
+                    ascii_hostname = (
+                        normalized_hostname.encode("idna").decode("ascii")
+                    )
+                except UnicodeError as exc:
+                    raise ValueError(
+                        "Production Qdrant URL must use a valid hostname."
+                    ) from exc
+
+                if (
+                    len(ascii_hostname) > 253
+                    or any(
+                        not re.fullmatch(
+                            r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?",
+                            label,
+                        )
+                        for label in ascii_hostname.split(".")
+                    )
+                ):
+                    raise ValueError(
+                        "Production Qdrant URL must use a valid hostname."
+                    )
+
         return value
 
     @field_validator("ollama_url")
@@ -155,6 +180,30 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "Production Ollama URL cannot use localhost."
                 )
+
+            if address is None:
+                try:
+                    ascii_hostname = (
+                        normalized_hostname.encode("idna").decode("ascii")
+                    )
+                except UnicodeError as exc:
+                    raise ValueError(
+                        "Production Ollama URL must use a valid hostname."
+                    ) from exc
+
+                if (
+                    len(ascii_hostname) > 253
+                    or any(
+                        not re.fullmatch(
+                            r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?",
+                            label,
+                        )
+                        for label in ascii_hostname.split(".")
+                    )
+                ):
+                    raise ValueError(
+                        "Production Ollama URL must use a valid hostname."
+                    )
 
         return value
 
