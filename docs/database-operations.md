@@ -20,23 +20,32 @@ Verify the generated archive:
 Replace the example filename with the actual backup filename.
 
 ## 3. Restore Verification
-Restore backups only into a separate temporary database.
 
-Create the database:
+Restore backups only into a separate temporary database. Never restore over production.
 
-    docker exec nexora-ai-postgres-1 psql -U nexora -d postgres -c "CREATE DATABASE nexora_restore_test OWNER nexora;"
+Create the temporary database using the API's working database connection:
 
-Copy and restore the backup:
+    docker exec nexora-ai-api-1 python -c "import os; from sqlalchemy import create_engine, text; e=create_engine(os.environ['DATABASE_URL']); c=e.connect().execution_options(isolation_level='AUTOCOMMIT'); c.execute(text('CREATE DATABASE nexora_restore_test OWNER nexora')); c.close(); e.dispose()"
+
+Copy the backup:
 
     docker cp .\BACKUP_FILENAME.dump nexora-ai-postgres-1:/tmp/restore_test.dump
-    docker exec nexora-ai-postgres-1 pg_restore -U nexora -d nexora_restore_test --no-owner /tmp/restore_test.dump
 
-Verify the migration revision and important table counts before considering the restore successful.
+Restore using the API's configured database password over TCP:
 
-Remove only the temporary database after testing:
+    $dbPassword = docker exec nexora-ai-api-1 python -c "import os; from sqlalchemy.engine import make_url; print(make_url(os.environ['DATABASE_URL']).password)"
+    docker exec -e "PGPASSWORD=$dbPassword" nexora-ai-postgres-1 pg_restore -h postgres -U nexora -d nexora_restore_test --no-owner /tmp/restore_test.dump
+    Remove-Variable dbPassword
 
-    docker exec nexora-ai-postgres-1 dropdb -U nexora nexora_restore_test
+Verify the migration revision and important table counts using the API's database connection.
 
+Remove the temporary database using the API's database connection:
+
+    docker exec nexora-ai-api-1 python -c "import os; from sqlalchemy import create_engine, text; e=create_engine(os.environ['DATABASE_URL']); c=e.connect().execution_options(isolation_level='AUTOCOMMIT'); c.execute(text('DROP DATABASE nexora_restore_test')); c.close(); e.dispose()"
+
+Confirm the temporary database no longer exists.
+
+Do not use local socket authentication commands unless that authentication method has been verified in the current environment.
 ## 4. Migration Rollback Testing
 1. Create and verify a fresh backup.
 2. Restore it into an isolated temporary database.
