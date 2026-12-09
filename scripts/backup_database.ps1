@@ -4,6 +4,7 @@ $container = "nexora-ai-postgres-1"
 $timestamp = Get-Date -Format "yyyy-MM-dd_HHmmss"
 $backupName = "nexora_backup_$timestamp.dump"
 $containerPath = "/tmp/$backupName"
+$verificationPath = "/tmp/verify_$backupName"
 $localPath = Join-Path (Get-Location) $backupName
 $retentionCount = 7
 
@@ -31,6 +32,16 @@ try {
         throw "Copying the database backup failed."
     }
 
+    docker cp $localPath "${container}:${verificationPath}"
+    if ($LASTEXITCODE -ne 0) {
+        throw "Copying the backup for local archive verification failed."
+    }
+
+    docker exec $container pg_restore --list $verificationPath | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        throw "Local backup archive verification failed."
+    }
+
     $containerSizeOutput = docker exec $container stat -c %s $containerPath
     if ($LASTEXITCODE -ne 0) {
         throw "Could not verify the container backup size."
@@ -54,9 +65,9 @@ catch {
     throw
 }
 finally {
-    docker exec $container rm -f $containerPath
+    docker exec $container rm -f $containerPath $verificationPath
     if ($LASTEXITCODE -ne 0) {
-        Write-Warning "Could not remove the temporary container backup file."
+        Write-Warning "Could not remove temporary container backup files."
     }
 }
 
