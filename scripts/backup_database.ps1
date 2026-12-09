@@ -11,6 +11,11 @@ if ($LASTEXITCODE -ne 0) {
     throw "Database backup failed."
 }
 
+docker exec $container pg_restore --list $containerPath | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    throw "Database backup archive verification failed."
+}
+
 docker cp "${container}:${containerPath}" $localPath
 if ($LASTEXITCODE -ne 0) {
     throw "Copying the database backup failed."
