@@ -46,15 +46,17 @@ Remove the temporary database using the API's database connection:
 Confirm the temporary database no longer exists.
 
 Do not use local socket authentication commands unless that authentication method has been verified in the current environment.
+
 ## 4. Migration Rollback Testing
 1. Create and verify a fresh backup.
 2. Restore it into an isolated temporary database.
 3. Override DATABASE_URL so Alembic targets only that database.
-4. Run the intended downgrade.
-5. Verify schema and data.
-6. Upgrade the test database back to head.
-7. Verify the migration revision and data.
-8. Remove the temporary database.
+4. Before running Alembic, verify the active database using `SELECT current_database()` from the same environment. It must return `nexora_restore_test`. Stop if it returns any other database.
+5. Run the intended downgrade.
+6. Verify schema and data.
+7. Upgrade the test database back to head.
+8. Verify the migration revision and data.
+9. Remove the temporary database.
 
 Never run a downgrade against production as a test.
 
