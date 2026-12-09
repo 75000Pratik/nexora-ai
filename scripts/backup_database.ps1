@@ -5,6 +5,7 @@ $timestamp = Get-Date -Format "yyyy-MM-dd_HHmmss"
 $backupName = "nexora_backup_$timestamp.dump"
 $containerPath = "/tmp/$backupName"
 $localPath = Join-Path (Get-Location) $backupName
+$retentionCount = 7
 
 $containerStatus = docker inspect --format "{{.State.Status}}" $container
 if ($LASTEXITCODE -ne 0) {
@@ -61,3 +62,14 @@ finally {
 
 Write-Host "Backup created successfully: $localPath"
 Get-Item $localPath | Select-Object Name, Length, LastWriteTime
+
+$oldBackups = @(
+    Get-ChildItem -Path (Get-Location) -Filter "nexora_backup_*.dump" -File |
+        Sort-Object LastWriteTime -Descending |
+        Select-Object -Skip $retentionCount
+)
+
+foreach ($oldBackup in $oldBackups) {
+    Remove-Item -LiteralPath $oldBackup.FullName -Force
+    Write-Host "Removed old backup: $($oldBackup.Name)"
+}
