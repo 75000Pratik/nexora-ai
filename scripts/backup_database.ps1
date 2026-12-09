@@ -6,6 +6,14 @@ $backupName = "nexora_backup_$timestamp.dump"
 $containerPath = "/tmp/$backupName"
 $localPath = Join-Path (Get-Location) $backupName
 
+$containerStatus = docker inspect --format "{{.State.Status}}" $container
+if ($LASTEXITCODE -ne 0) {
+    throw "Docker or the PostgreSQL container is unavailable."
+}
+if ($containerStatus -ne "running") {
+    throw "PostgreSQL container is not running."
+}
+
 try {
     docker exec $container pg_dump -U nexora -d nexora -Fc -f $containerPath
     if ($LASTEXITCODE -ne 0) {
