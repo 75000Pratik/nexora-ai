@@ -21,6 +21,22 @@ try {
     if ($LASTEXITCODE -ne 0) {
         throw "Copying the database backup failed."
     }
+
+    $containerSizeOutput = docker exec $container stat -c %s $containerPath
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not verify the container backup size."
+    }
+
+    $containerSize = [int64]$containerSizeOutput
+    $localSize = (Get-Item -LiteralPath $localPath).Length
+
+    if ($containerSize -le 0 -or $localSize -le 0) {
+        throw "Backup file is empty."
+    }
+
+    if ($localSize -ne $containerSize) {
+        throw "Copied backup size does not match the original."
+    }
 }
 catch {
     if (Test-Path -LiteralPath $localPath) {
