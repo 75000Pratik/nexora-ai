@@ -74,7 +74,7 @@ Expected checks: database, qdrant, and ollama are all true.
 
 Check production migration revision:
 
-    docker exec nexora-ai-postgres-1 psql -U nexora -d nexora -c "SELECT version_num FROM alembic_version;"
+    docker exec nexora-ai-api-1 python -c "import os; from sqlalchemy import create_engine, text; e=create_engine(os.environ['DATABASE_URL']); c=e.connect(); print(c.execute(text('SELECT version_num FROM alembic_version')).scalar()); c.close(); e.dispose()"
 
 ## 6. Verified Rollback Test — December 4, 2026
 
