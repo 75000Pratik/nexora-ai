@@ -251,3 +251,20 @@ def test_readiness_check_when_ollama_is_unavailable(monkeypatch, caplog):
     assert len(ollama_records) == 1
     assert ollama_records[0].levelname == "WARNING"
 
+
+def test_health_rejects_untrusted_host():
+    response = client.get(
+        "/health",
+        headers={"Host": "untrusted.example"},
+    )
+
+    assert response.status_code == 400
+
+
+def test_health_accepts_localhost_host():
+    response = client.get(
+        "/health",
+        headers={"Host": "localhost"},
+    )
+
+    assert response.status_code == 200

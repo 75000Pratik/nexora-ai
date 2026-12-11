@@ -5,6 +5,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.core.rate_limiter import limiter
 from app.core.logging_config import configure_logging
@@ -27,6 +28,16 @@ app = FastAPI(
     title=settings.app_name,
     description="Production Agentic Knowledge Intelligence Platform",
     version=settings.app_version,
+)
+
+allowed_hosts = list(settings.allowed_hosts)
+
+if settings.environment in {"development", "testing"}:
+    allowed_hosts.append("testserver")
+
+app.add_middleware(
+    TrustedHostMiddleware,
+    allowed_hosts=allowed_hosts,
 )
 
 app.add_middleware(RequestIDMiddleware)

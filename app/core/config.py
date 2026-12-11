@@ -12,6 +12,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     app_name: str = "Nexora AI"
     app_version: str = "0.1.0"
+    allowed_hosts: list[str] = ["localhost", "127.0.0.1", "pratik"]
     environment: Literal["development", "testing","staging", "production"] = "development"
     reranking_min_score: float = 0.0
     ask_rate_limit: str = "10/minute"

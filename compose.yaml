@@ -40,7 +40,7 @@ services:
     env_file:
       - .env.compose
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - uploads_data:/app/uploads
       - ./.docker-cache/huggingface:/home/appuser/.cache/huggingface
