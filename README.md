@@ -1,4 +1,4 @@
-# Nexora AI
+﻿# Nexora AI
 
 **Production Agentic Knowledge Intelligence Platform**
 
@@ -161,7 +161,7 @@ QDRANT_URL=http://qdrant:6333
 OLLAMA_URL=http://host.docker.internal:11434
 ```
 
-Use the actual PostgreSQL password configured for your database. Generate a strong JWT secret of at least 32 characters.
+Use the actual PostgreSQL password configured for your database. Generate a strong JWT secret of at least 43 characters.
 
 **2. `.env.postgres`**
 
@@ -179,12 +179,12 @@ Do not commit these files or expose their secret values.
 
 ### Persistent Volumes
 
-The Compose configuration uses two external Docker volumes:
+The Compose configuration uses two external Docker volumes and one Compose-managed uploads volume, plus a local Hugging Face model cache (.docker-cache/huggingface).
 
-- `nexora_postgres_data` — PostgreSQL database storage
-- `nexora_qdrant_storage` — Qdrant vector storage
+- nexora_postgres_data - PostgreSQL database storage
+- nexora_qdrant_storage - Qdrant vector storage
 
-These volumes must exist before starting the Compose services. Existing deployments should reuse their existing volumes to preserve data.
+The PostgreSQL and Qdrant external volumes must exist before starting the Compose services. Existing deployments should reuse their existing volumes to preserve data.
 
 ### Start Ollama
 
