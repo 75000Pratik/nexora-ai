@@ -13,6 +13,43 @@ def test_settings_accepts_strong_jwt_secret():
 
     assert len(settings.jwt_secret_key) == 32
 
+def test_settings_accepts_default_llm_timeout():
+    settings = Settings(
+        _env_file=None,
+        jwt_secret_key="a" * 32,
+        database_url="sqlite://",
+    )
+
+    assert settings.llm_timeout_seconds == 120.0
+
+
+def test_settings_accepts_custom_llm_timeout():
+    settings = Settings(
+        _env_file=None,
+        jwt_secret_key="a" * 32,
+        database_url="sqlite://",
+        llm_timeout_seconds=60.0,
+    )
+
+    assert settings.llm_timeout_seconds == 60.0
+
+
+@pytest.mark.parametrize(
+    "invalid_timeout",
+    [0, -1, float("nan"), float("inf"), float("-inf")],
+)
+def test_settings_rejects_invalid_llm_timeout(invalid_timeout):
+    with pytest.raises(
+        ValidationError,
+        match="finite number greater than zero",
+    ):
+        Settings(
+            _env_file=None,
+            jwt_secret_key="a" * 32,
+            database_url="sqlite://",
+            llm_timeout_seconds=invalid_timeout,
+        )
+
 
 def test_settings_rejects_weak_jwt_secret():
     with pytest.raises(

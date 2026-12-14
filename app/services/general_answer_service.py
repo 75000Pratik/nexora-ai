@@ -1,10 +1,15 @@
+import httpx
+
 from app.schemas.answer import AskResponse
 from app.services.llm_service import LLMService
 
 
 class GeneralAnswerService:
-    def __init__(self) -> None:
-        self.llm_service = LLMService()
+    def __init__(
+        self,
+        client: httpx.Client | None = None,
+    ) -> None:
+        self.llm_service = LLMService(client)
 
     def answer(self, query: str) -> AskResponse:
         system_prompt = (

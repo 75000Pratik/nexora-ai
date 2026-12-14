@@ -1,3 +1,4 @@
+import httpx
 import re
 
 from uuid import UUID
@@ -42,10 +43,13 @@ class AnswerService:
 
         return True
 
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        client: httpx.Client | None = None,
+    ) -> None:
         self.retrieval_service = HybridRetrievalService()
-        self.llm_service = LLMService()
-        self.validation_service = AnswerValidationService()
+        self.llm_service = LLMService(client)
+        self.validation_service = AnswerValidationService(client)
 
     def answer(
         self,
@@ -63,11 +67,12 @@ class AnswerService:
             project_id=project_id,
         )
 
-        results = [
-            result
-            for result in results
-            if result.score >= settings.reranking_min_score
-        ]
+        if settings.reranking_min_score > 0:
+            results = [
+                result
+                for result in results
+                if result.score >= settings.reranking_min_score
+            ]
 
         if not results:
             return AskResponse(
@@ -92,17 +97,21 @@ class AnswerService:
         context = "\n\n".join(context_parts)
 
         system_prompt = (
-            "You are Nexora AI, a document-grounded assistant. "
-            "Answer using only facts explicitly supported by the "
-            "provided context. Do not combine facts from separate "
-            "projects or unrelated passages to infer an answer. "
-            "Distinguish information explicitly stated in the "
-            "documents from information that is not stated. "
-            "If the context does not directly answer the question, "
-            "say that the documents do not provide enough evidence. "
-            "Do not invent facts, explanations, or citations. "
-            "Cite supporting evidence using [Source 1], "
-            "[Source 2], and so on, matching the supplied context."
+            "You are Nexora AI, a precise document question-answering "
+            "assistant. Read the retrieved sources carefully and answer "
+            "the user's question directly. "
+            "Extract relevant information from the source text instead "
+            "of merely describing the sources. "
+            "When asked to list items, include the actual item names "
+            "and organize them into clear categories when appropriate. "
+            "Use only information explicitly present in the sources. "
+            "Do not invent, omit relevant information, or introduce "
+            "unsupported conclusions. "
+            "Do not confuse technical skills with project descriptions. "
+            "Every factual sentence must end with a valid citation "
+            "such as [Source 1]. "
+            "Use only source numbers that appear in the supplied context. "
+            "Do not output uncited factual statements."
         )
 
         prompt = (
@@ -131,28 +140,74 @@ class AnswerService:
                 "provide a reliable answer."
             )
 
-        elif not self._has_valid_citations(
-            answer=generated_answer,
-            source_count=len(results),
-        ):
-            generated_answer = (
-                "I couldn't verify that the generated answer contains "
-                "valid source citations, so I can't provide a "
-                "reliable answer."
+        else:
+            if not self._has_valid_citations(
+                answer=generated_answer,
+                source_count=len(results),
+            ):
+                original_answer = generated_answer
+
+                citation_repair_prompt = (
+                    "Add valid source citations to the answer below. "
+                    "Use the retrieved context to identify which source "
+                    "supports each factual sentence. "
+                    "Preserve every original word and sentence exactly. "
+                    "Only append citations in the format [Source N]. "
+                    "Do not rewrite, summarize, reorder, add, or remove "
+                    "any claims. "
+                    "Use only source numbers present in the context. "
+                    "If a claim cannot be matched to a source, do not "
+                    "invent a citation.\n\n"
+                    f"Original answer:\n{original_answer}\n\n"
+                    f"Retrieved context:\n{context}"
+                )
+
+                generated_answer = self.llm_service.generate(
+                    prompt=citation_repair_prompt,
+                    system_prompt=(
+                        "You are a citation formatting assistant. "
+                        "Your only task is to append accurate source "
+                        "citations to existing factual sentences. "
+                        "Do not change the original answer's wording "
+                        "or claims."
+                    ),
+                )
+
+            is_supported = self.validation_service.is_supported(
+                query=query,
+                answer=generated_answer,
+                context=context,
             )
 
-        elif not self.validation_service.are_citations_supported(
-            answer=generated_answer,
-            sources=[
-                result.text
-                for result in results
-            ],
-        ):
-            generated_answer = (
-                "I couldn't verify that the generated answer's "
-                "citations support each claim, so I can't provide "
-                "a reliable answer."
-            )
+            if not is_supported:
+                generated_answer = (
+                    "I couldn't verify that the generated answer is fully "
+                    "supported by the available documents, so I can't "
+                    "provide a reliable answer."
+                )
+
+            elif not self._has_valid_citations(
+                answer=generated_answer,
+                source_count=len(results),
+            ):
+                generated_answer = (
+                    "I couldn't verify that the generated answer contains "
+                    "valid source citations, so I can't provide a "
+                    "reliable answer."
+                )
+
+            elif not self.validation_service.are_citations_supported(
+                answer=generated_answer,
+                sources=[
+                    result.text
+                    for result in results
+                ],
+            ):
+                generated_answer = (
+                    "I couldn't verify that the generated answer's "
+                    "citations support each claim, so I can't provide "
+                    "a reliable answer."
+                )
 
         sources = [
             AnswerSource(

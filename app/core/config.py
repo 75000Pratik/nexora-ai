@@ -29,6 +29,7 @@ class Settings(BaseSettings):
 
     ollama_url: str = "http://localhost:11434"
     llm_model: str = "qwen2.5:1.5b"
+    llm_timeout_seconds: float = 120.0
 
     @field_validator("jwt_secret_key")
     @classmethod
@@ -224,6 +225,16 @@ class Settings(BaseSettings):
         if not math.isfinite(value):
             raise ValueError(
                 "Reranking minimum score must be a finite number."
+            )
+
+        return value
+
+    @field_validator("llm_timeout_seconds")
+    @classmethod
+    def validate_llm_timeout_seconds(cls, value: float) -> float:
+        if not math.isfinite(value) or value <= 0:
+            raise ValueError(
+                "LLM timeout must be a finite number greater than zero."
             )
 
         return value

@@ -7,7 +7,7 @@ from app.services.answer_service import AnswerService
 TEST_USER_ID = uuid4()
 
 
-def test_answer_filters_low_scoring_results(monkeypatch):
+def test_answer_keeps_negative_reranking_scores_when_threshold_is_zero(monkeypatch):
     service = AnswerService()
 
     results = [
@@ -54,13 +54,14 @@ def test_answer_filters_low_scoring_results(monkeypatch):
         query="Which service did the RAG pipeline use?"
     )
 
-    assert len(response.sources) == 1
+    assert len(response.sources) == 2
     assert response.sources[0].chunk_index == 2
+    assert response.sources[1].chunk_index == 5
 
     prompt = service.llm_service.generate.call_args.kwargs["prompt"]
 
     assert "Amazon Bedrock" in prompt
-    assert "A separate project used Amazon EMR." not in prompt
+    assert "A separate project used Amazon EMR." in prompt
 
 
 def test_answer_does_not_claim_unsupported_project_details(monkeypatch):
@@ -169,3 +170,82 @@ def test_has_valid_citations_rejects_unclosed_source():
         answer="The project uses RAG. [Source 1",
         source_count=2,
     )
+
+def test_answer_rejects_generated_answer_without_citations(monkeypatch):
+    service = AnswerService()
+
+    results = [
+        RetrievalResult(
+            document_id="doc-1",
+            chunk_index=0,
+            text="TECHNICAL SKILLS: Python, FastAPI.",
+            score=2.0,
+            start_char=0,
+            end_char=35,
+        ),
+    ]
+
+    service.retrieval_service.retrieve = Mock(return_value=results)
+    service.llm_service.generate = Mock(
+        return_value="The resume mentions Python and FastAPI."
+    )
+    service.validation_service.is_supported = Mock(
+        return_value=True
+    )
+
+    monkeypatch.setattr(
+        "app.services.answer_service.settings.reranking_min_score",
+        0.0,
+    )
+
+    response = service.answer(
+        user_id=TEST_USER_ID,
+        query="What skills are mentioned?",
+    )
+
+    assert "valid source citations" in response.answer
+
+
+
+def test_answer_repairs_missing_citations(monkeypatch):
+    service = AnswerService()
+
+    results = [
+        RetrievalResult(
+            document_id="doc-1",
+            chunk_index=0,
+            text="TECHNICAL SKILLS: Python, FastAPI.",
+            score=2.0,
+            start_char=0,
+            end_char=35,
+        ),
+    ]
+
+    service.retrieval_service.retrieve = Mock(return_value=results)
+
+    service.llm_service.generate = Mock(
+        side_effect=[
+            "The resume mentions Python and FastAPI.",
+            "The resume mentions Python and FastAPI. [Source 1]",
+        ]
+    )
+
+    service.validation_service.is_supported = Mock(return_value=True)
+    service.validation_service.are_citations_supported = Mock(
+        return_value=True
+    )
+
+    monkeypatch.setattr(
+        "app.services.answer_service.settings.reranking_min_score",
+        0.0,
+    )
+
+    response = service.answer(
+        user_id=TEST_USER_ID,
+        query="What skills are mentioned?",
+    )
+
+    assert response.answer == (
+        "The resume mentions Python and FastAPI. [Source 1]"
+    )
+    assert service.llm_service.generate.call_count == 2

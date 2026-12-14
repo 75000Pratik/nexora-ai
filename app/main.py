@@ -1,4 +1,7 @@
 import logging
+from contextlib import asynccontextmanager
+
+import httpx
 
 from app.api.auth import router as auth_router
 from fastapi import FastAPI, Request
@@ -14,7 +17,11 @@ from app.core.exceptions import (
     LLMServiceTimeoutError,
     LLMServiceError,
 )
-from app.api.ask import router as ask_router
+from app.api.ask import (
+    answer_service,
+    general_answer_service,
+    router as ask_router,
+)
 from app.api.documents import router as documents_router
 from app.api.health import router as health_router
 from app.core.config import settings
@@ -24,10 +31,31 @@ from app.api.search import router as search_router
 configure_logging()
 logger = logging.getLogger(__name__)
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    client = httpx.Client(
+        limits=httpx.Limits(
+            max_connections=20,
+            max_keepalive_connections=10,
+        ),
+    )
+
+    try:
+        answer_service.llm_service.set_client(client)
+        answer_service.validation_service.llm_service.set_client(client)
+        general_answer_service.llm_service.set_client(client)
+
+        app.state.llm_client = client
+
+        yield
+    finally:
+        client.close()
+
 app = FastAPI(
     title=settings.app_name,
     description="Production Agentic Knowledge Intelligence Platform",
     version=settings.app_version,
+    lifespan=lifespan,
 )
 
 allowed_hosts = list(settings.allowed_hosts)

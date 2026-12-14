@@ -1,10 +1,16 @@
 import re
+
+import httpx
+
 from app.services.llm_service import LLMService
 
 
 class AnswerValidationService:
-    def __init__(self) -> None:
-        self.llm_service = LLMService()
+    def __init__(
+        self,
+        client: httpx.Client | None = None,
+    ) -> None:
+        self.llm_service = LLMService(client)
 
     def _has_unsupported_named_entities(
         self,
@@ -18,12 +24,25 @@ class AnswerValidationService:
 
         answer_entities = {
             match.group(0).casefold()
-            for match in re.finditer(pattern, answer, re.IGNORECASE)
+            for match in re.finditer(pattern, answer)
         }
         context_entities = {
             match.group(0).casefold()
-            for match in re.finditer(pattern, context, re.IGNORECASE)
+            for match in re.finditer(pattern, context)
         }
+
+        ignored_entities = {
+            "the",
+            "a",
+            "an",
+            "your",
+            "this",
+            "these",
+            "those",
+        }
+
+        answer_entities -= ignored_entities
+        context_entities -= ignored_entities
 
         return not answer_entities.issubset(context_entities)
 

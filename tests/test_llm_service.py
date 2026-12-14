@@ -1,6 +1,7 @@
 import httpx
 import pytest
 
+from app.core.config import settings
 from app.core.exceptions import (
     LLMServiceError,
     LLMServiceTimeoutError,
@@ -26,7 +27,7 @@ def test_generate_returns_successful_answer(monkeypatch):
     )
 
     monkeypatch.setattr(
-        "app.services.llm_service.httpx.post",
+        "app.services.llm_service.httpx.Client.post",
         lambda *args, **kwargs: response,
     )
 
@@ -38,7 +39,7 @@ def test_generate_returns_successful_answer(monkeypatch):
 def test_generate_handles_connection_error(monkeypatch):
     service = LLMService()
 
-    def fake_post(*args, **kwargs):
+    def fake_post(self, url, **kwargs):
         raise httpx.ConnectError(
             "Connection failed",
             request=httpx.Request(
@@ -47,7 +48,7 @@ def test_generate_handles_connection_error(monkeypatch):
             ),
         )
     monkeypatch.setattr(
-        "app.services.llm_service.httpx.post",
+        "app.services.llm_service.httpx.Client.post",
         fake_post,
     )
 
@@ -68,7 +69,7 @@ def test_generate_handles_timeout(monkeypatch):
         )
 
     monkeypatch.setattr(
-        "app.services.llm_service.httpx.post",
+        "app.services.llm_service.httpx.Client.post",
         fake_post,
     )
 
@@ -92,7 +93,7 @@ def test_generate_handles_http_error(monkeypatch):
         return response
 
     monkeypatch.setattr(
-        "app.services.llm_service.httpx.post",
+        "app.services.llm_service.httpx.Client.post",
         fake_post,
     )
 
@@ -114,7 +115,7 @@ def test_generate_handles_invalid_json(monkeypatch):
     )
 
     monkeypatch.setattr(
-        "app.services.llm_service.httpx.post",
+        "app.services.llm_service.httpx.Client.post",
         lambda *args, **kwargs: response,
     )
 
@@ -136,7 +137,7 @@ def test_generate_handles_missing_message(monkeypatch):
     )
 
     monkeypatch.setattr(
-        "app.services.llm_service.httpx.post",
+        "app.services.llm_service.httpx.Client.post",
         lambda *args, **kwargs: response,
     )
 
@@ -162,7 +163,7 @@ def test_generate_handles_empty_answer(monkeypatch):
     )
 
     monkeypatch.setattr(
-        "app.services.llm_service.httpx.post",
+        "app.services.llm_service.httpx.Client.post",
         lambda *args, **kwargs: response,
     )
 
@@ -197,7 +198,7 @@ def test_generate_handles_malformed_response_structure(
     )
 
     monkeypatch.setattr(
-        "app.services.llm_service.httpx.post",
+        "app.services.llm_service.httpx.Client.post",
         lambda *args, **kwargs: response,
     )
 
@@ -222,13 +223,13 @@ def test_generate_sends_correct_request_payload(monkeypatch):
         request=request,
     )
 
-    def fake_post(url, **kwargs):
+    def fake_post(self, url, **kwargs):
         captured["url"] = url
         captured.update(kwargs)
         return response
 
     monkeypatch.setattr(
-        "app.services.llm_service.httpx.post",
+        "app.services.llm_service.httpx.Client.post",
         fake_post,
     )
 
@@ -251,4 +252,41 @@ def test_generate_sends_correct_request_payload(monkeypatch):
     ]
     assert captured["json"]["stream"] is False
     assert captured["json"]["options"]["temperature"] == 0
-    assert captured["timeout"] == 120.0
+    assert captured["timeout"] == settings.llm_timeout_seconds
+
+def test_service_closes_owned_client():
+    service = LLMService()
+    client = service.client
+
+    assert service._owns_client is True
+
+    service.close()
+
+    assert client.is_closed is True
+
+
+def test_service_does_not_close_injected_client():
+    client = httpx.Client()
+    service = LLMService(client)
+
+    assert service._owns_client is False
+
+    service.close()
+
+    assert client.is_closed is False
+
+    client.close()
+
+
+def test_set_client_closes_owned_client():
+    service = LLMService()
+    original_client = service.client
+    shared_client = httpx.Client()
+
+    service.set_client(shared_client)
+
+    assert original_client.is_closed is True
+    assert service.client is shared_client
+    assert service._owns_client is False
+
+    shared_client.close()

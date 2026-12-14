@@ -629,3 +629,22 @@ def test_extract_cited_claims_splits_lowercase_sentence_after_citation():
             ["Evidence for second claim."],
         ),
     ]
+
+def test_validator_accepts_natural_answer_with_common_words():
+    service = AnswerValidationService()
+    service.llm_service.generate = Mock(
+        return_value="SUPPORTED"
+    )
+
+    assert service._has_unsupported_named_entities(
+    "The resume mentions Python and FastAPI.",
+    "TECHNICAL SKILLS: Python, FastAPI.",
+    ) is False
+
+    result = service.is_supported(
+        query="What skills are mentioned in the resume?",
+        answer="The resume mentions Python and FastAPI.",
+        context="TECHNICAL SKILLS: Python, FastAPI.",
+    )
+
+    assert result is True

@@ -8,16 +8,37 @@ from app.core.exceptions import (
 
 
 class LLMService:
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        client: httpx.Client | None = None,
+    ) -> None:
         self.base_url = settings.ollama_url
         self.model = settings.llm_model
+        self._owns_client = client is None
+        self.client = (
+            client if client is not None else httpx.Client()
+        )
 
-    def generate(self, prompt: str, system_prompt: str = (
+    def close(self) -> None:
+        if self._owns_client:
+            self.client.close()
+
+    def set_client(self, client: httpx.Client) -> None:
+        if self._owns_client:
+            self.client.close()
+
+        self.client = client
+        self._owns_client = False
+
+    def generate(
+        self,
+        prompt: str,
+        system_prompt: str = (
             "You are Nexora AI, a helpful knowledge assistant."
         ),
     ) -> str:
         try:
-            response = httpx.post(
+            response = self.client.post(
                 f"{self.base_url}/api/chat",
                 json={
                     "model": self.model,
@@ -36,7 +57,7 @@ class LLMService:
                         "temperature": 0,
                     },
                 },
-                timeout=120.0,
+                timeout=settings.llm_timeout_seconds,
             )
 
             response.raise_for_status()
@@ -48,6 +69,7 @@ class LLMService:
                 raise LLMServiceError(
                     "LLM provider returned an empty or invalid answer."
                 )
+
             return answer.strip()
 
         except httpx.TimeoutException as exc:
