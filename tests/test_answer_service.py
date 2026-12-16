@@ -193,6 +193,10 @@ def test_answer_rejects_generated_answer_without_citations(monkeypatch):
         return_value=True
     )
 
+    service.validation_service.are_citations_supported = Mock(
+        return_value=True
+    )
+
     monkeypatch.setattr(
         "app.services.answer_service.settings.reranking_min_score",
         0.0,
@@ -203,7 +207,9 @@ def test_answer_rejects_generated_answer_without_citations(monkeypatch):
         query="What skills are mentioned?",
     )
 
-    assert "valid source citations" in response.answer
+    assert response.answer == (
+        "The resume mentions Python and FastAPI. [Source 1]"
+    )
 
 
 
@@ -224,15 +230,19 @@ def test_answer_repairs_missing_citations(monkeypatch):
     service.retrieval_service.retrieve = Mock(return_value=results)
 
     service.llm_service.generate = Mock(
-        side_effect=[
-            "The resume mentions Python and FastAPI.",
-            "The resume mentions Python and FastAPI. [Source 1]",
-        ]
+        return_value="The resume mentions Python and FastAPI."
     )
 
     service.validation_service.is_supported = Mock(return_value=True)
+
     service.validation_service.are_citations_supported = Mock(
-        return_value=True
+    return_value=True
+    )
+
+    service.validation_service.assign_citations = Mock(
+        return_value=(
+            "The resume mentions Python and FastAPI. [Source 1]"
+        )
     )
 
     monkeypatch.setattr(
@@ -248,4 +258,43 @@ def test_answer_repairs_missing_citations(monkeypatch):
     assert response.answer == (
         "The resume mentions Python and FastAPI. [Source 1]"
     )
-    assert service.llm_service.generate.call_count == 2
+    assert service.llm_service.generate.call_count == 1
+    service.validation_service.assign_citations.assert_called_once()
+
+
+def test_extracts_technical_skill_categories_from_resume():
+    context = """
+    [Source 1]
+    TECHNICAL SKILLS
+    AI / GenAI: RAG, semantic search, sentence embeddings,
+    ChromaDB, Hugging Face, prompt engineering, tool calling,
+    voice AI, CNNs, TensorFlow, Keras, scikit-learn
+
+    Backend / MLOps: Python, FastAPI, Flask, REST APIs,
+    WebSockets, asyncio, Docker, GitHub Actions CI/CD,
+    pytest, Gunicorn
+
+    Data / Tools: SQL, pandas, NumPy, Jupyter,
+    Git/GitHub, Power BI; Java and C++ fundamentals
+    """
+
+    service = AnswerService()
+
+    result = service._extract_technical_skill_categories(
+        context=context,
+    )
+
+    assert result["programming languages"] == [
+        "Python",
+        "Java",
+        "C++",
+    ]
+
+    assert result["backend frameworks"] == [
+        "FastAPI",
+        "Flask",
+    ]
+
+    assert "RAG" in result["AI technologies"]
+    assert "TensorFlow" in result["AI technologies"]
+    assert "scikit-learn" in result["AI technologies"]

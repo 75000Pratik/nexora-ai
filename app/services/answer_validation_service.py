@@ -1,8 +1,12 @@
+import logging
 import re
 
 import httpx
 
+from app.schemas import answer
 from app.services.llm_service import LLMService
+
+logger = logging.getLogger(__name__)
 
 
 class AnswerValidationService:
@@ -39,10 +43,22 @@ class AnswerValidationService:
             "this",
             "these",
             "those",
+            "programming",
+            "languages",
+            "technologies",
+            "frameworks",
+            "source",
         }
 
         answer_entities -= ignored_entities
         context_entities -= ignored_entities
+
+        unsupported_entities = answer_entities - context_entities
+
+        logger.info(
+            "Unsupported named entities detected: %s",
+            sorted(unsupported_entities),
+        )
 
         return not answer_entities.issubset(context_entities)
 
@@ -54,10 +70,11 @@ class AnswerValidationService:
         claims = []
 
         sentences = re.split(
-            r"(?<=[.!?])\s+(?!\[Source\b)|(?<=\])\s+(?=[A-Za-z])",
+            r"(?<=[.!?])\s+(?!\[Source\b)|"
+            r"(?<=\])\s+(?=[A-Za-z])|"
+            r"(?=\n-\s)",
             answer.strip(),
         )
-
         for sentence in sentences:
             if not sentence.strip():
                 continue
@@ -117,7 +134,15 @@ class AnswerValidationService:
         )
 
         if not claims:
+            logger.warning(
+                "Citation verification failed: no valid claims extracted."
+            )   
             return False
+
+        logger.info(
+            "Citation verification started: claims=%d",
+            len(claims),
+        )
 
         system_prompt = (
             "You are a strict claim-level citation verifier. "
@@ -134,7 +159,10 @@ class AnswerValidationService:
             "Reply with exactly one word: SUPPORTED or UNSUPPORTED."
         )
 
-        for claim, cited_sources in claims:
+        for index, (claim, cited_sources) in enumerate(
+            claims,
+            start=1,
+        ):
             evidence = "\n\n".join(cited_sources)
 
             prompt = (
@@ -148,31 +176,164 @@ class AnswerValidationService:
                     prompt=prompt,
                     system_prompt=system_prompt,
                 )
-            except Exception:
+            except Exception as exc:
+                logger.warning(
+                    "Citation verification LLM error: claim=%d, error_type=%s",
+                    index,
+                    type(exc).__name__,
+                )
                 return False
 
-            if verdict.strip().upper() != "SUPPORTED":
+            is_supported = verdict.strip().upper() == "SUPPORTED"
+
+            logger.info(
+                "Citation verification result: claim=%d, supported=%s",
+                index,
+                is_supported,
+            )
+
+            if not is_supported:
                 return False
 
+        logger.info("Citation verification passed.")
         return True
 
+    def _has_misclassified_technical_skills(
+        self,
+        query: str,
+        answer: str,
+        context: str,
+    ) -> bool:
+        if not re.search(
+            r"\b(programming languages?|backend frameworks?|AI technologies)\b",
+            query,
+            re.IGNORECASE,
+        ):
+            return False
+
+        invalid_by_category = {
+            "programming languages": {
+                "rag",
+                "fastapi",
+                "flask",
+                "websockets",
+                "docker",
+                "pytest",
+                "gunicorn",
+                "scikit-learn",
+                "tensorflow",
+                "keras",
+                "jupyter",
+                "github",
+                "power bi",
+                "pandas",
+                "numpy",
+                "chromadb",
+                "hugging face",
+            },
+            "backend frameworks": {
+                "websockets",
+                "docker",
+                "pytest",
+                "gunicorn",
+                "github actions",
+                "ci/cd",
+                "rest apis",
+                "asyncio",
+            },
+            "AI technologies": {
+                "python",
+                "java",
+                "c++",
+                "fastapi",
+                "flask",
+                "websockets",
+                "docker",
+                "pytest",
+                "gunicorn",
+                "github actions",
+                "rest apis",
+                "asyncio",
+                "sql",
+                "pandas",
+                "numpy",
+                "power bi",
+            },
+        }
+
+        for category, invalid_skills in invalid_by_category.items():
+            match = re.search(
+                rf"\b{category}\b",
+                answer,
+                re.IGNORECASE,
+            )
+
+            if not match:
+                continue
+
+            section = answer[match.end():]
+
+            next_category = re.search(
+                r"\b(?:programming languages?|"
+                r"backend frameworks?|AI technologies)\b",
+                section,
+                re.IGNORECASE,
+            )
+
+            if next_category:
+                section = section[:next_category.start()]
+
+            for skill in invalid_skills:
+                if re.search(
+                    rf"(?<!\w){re.escape(skill)}(?!\w)",
+                    section,
+                    re.IGNORECASE,
+                ):
+                    logger.warning(
+                        "Misclassified technical skill: %s "
+                        "under %s",
+                        skill,
+                        category,
+                    )
+                    return True
+
+        return False
     def is_supported(
         self,
         query: str,
         answer: str,
         context: str,
     ) -> bool:
+        logger.info("Validation started: checking named entities")
+
         if self._has_unsupported_named_entities(
             answer=answer,
             context=context,
         ):
             return False
 
+        logger.info("Named entity validation passed")
+
         if self._has_unrelated_project_claim(
             answer=answer,
             context=context,
         ):
             return False
+
+        logger.info("Checking technical skill categories")
+
+        if self._has_misclassified_technical_skills(
+            query=query,
+            answer=answer,
+            context=context,
+        ):
+            return False
+
+        logger.info("Technical skill category validation passed")
+
+        logger.info(
+            "Project claim validation passed; calling LLM verifier"
+        )
 
         system_prompt = (
             "You are a strict factual claim verifier. "
@@ -213,7 +374,9 @@ class AnswerValidationService:
                 prompt=prompt,
                 system_prompt=system_prompt,
             )
+            logger.info("LLM verification verdict: %r", verdict)
         except Exception:
+            logger.exception("Error occurred while verifying answer")
             return False
 
         return verdict.strip().upper() == "SUPPORTED"
@@ -243,3 +406,70 @@ class AnswerValidationService:
             )
             for sentence in unrelated_sentences
         )
+
+
+    def assign_citations(
+        self,
+        answer: str,
+        sources: list[str],
+    ) -> str | None:
+        lines = answer.splitlines()
+        cited_lines = []
+
+        for line in lines:
+            stripped_line = line.strip()
+
+            if not stripped_line:
+                cited_lines.append(line)
+                continue
+
+            if stripped_line.endswith(":"):
+                cited_lines.append(line)
+                continue
+
+            sentences = re.split(
+                r"(?<=[.!?])\s+",
+                stripped_line,
+            )
+
+            cited_sentences = []
+
+            for sentence in sentences:
+                sentence = sentence.strip()
+
+                if not sentence:
+                    continue
+
+                supported_sources = []
+
+                for index, source in enumerate(sources, start=1):
+                    candidate = f"{sentence} [Source {index}]"
+
+                    if self.are_citations_supported(
+                        answer=candidate,
+                        sources=[source],
+                    ):
+                        supported_sources.append(index)
+
+                if not supported_sources:
+                    return None
+
+                citation_text = " ".join(
+                    f"[Source {index}]"
+                    for index in supported_sources
+                )
+
+                cited_sentences.append(
+                    f"{sentence} {citation_text}"
+                )
+
+            leading_whitespace = line[
+                :len(line) - len(line.lstrip())
+            ]
+
+            cited_lines.append(
+                leading_whitespace
+                + " ".join(cited_sentences)
+            )
+
+        return "\n".join(cited_lines)

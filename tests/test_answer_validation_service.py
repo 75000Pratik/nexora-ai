@@ -648,3 +648,172 @@ def test_validator_accepts_natural_answer_with_common_words():
     )
 
     assert result is True
+
+
+def test_extract_cited_claims_splits_bullet_claims():
+    result = AnswerValidationService._extract_cited_claims(
+        answer=(
+            "- Python and FastAPI are listed as backend skills. "
+            "[Source 1]\n"
+            "- ChromaDB is listed as a vector database. "
+            "[Source 2]"
+        ),
+        sources=[
+            "Backend skills: Python and FastAPI.",
+            "Vector database: ChromaDB.",
+        ],
+    )
+
+    assert result == [
+        (
+            "- Python and FastAPI are listed as backend skills.",
+            ["Backend skills: Python and FastAPI."],
+        ),
+        (
+            "- ChromaDB is listed as a vector database.",
+            ["Vector database: ChromaDB."],
+        ),
+    ]
+
+def test_assign_citations_uses_supporting_sources():
+    service = AnswerValidationService()
+    service.are_citations_supported = Mock(
+        side_effect=[True, False, False, True]
+    )
+
+    result = service.assign_citations(
+        answer=(
+            "- Python and FastAPI are backend skills.\n"
+            "- ChromaDB is a vector database."
+        ),
+        sources=[
+            "Backend skills: Python and FastAPI.",
+            "Vector database: ChromaDB.",
+        ],
+    )
+
+    assert result == (
+        "- Python and FastAPI are backend skills. [Source 1]\n"
+        "- ChromaDB is a vector database. [Source 2]"
+    )
+
+
+def test_technical_skill_validator_rejects_docker_as_programming_language():
+    service = AnswerValidationService()
+
+    result = service._has_misclassified_technical_skills(
+        query=(
+            "Which programming languages, AI technologies, "
+            "and backend frameworks are mentioned?"
+        ),
+        answer=(
+            "Programming languages: Python, FastAPI, Docker."
+        ),
+        context=(
+            "Programming languages: Python. "
+            "Backend / MLOps: FastAPI, Docker."
+        ),
+    )
+
+    assert result is True
+
+
+def test_technical_skill_validator_accepts_valid_programming_languages():
+    service = AnswerValidationService()
+
+    result = service._has_misclassified_technical_skills(
+        query="Which programming languages are mentioned?",
+        answer="Programming languages: Python, Java, and C++.",
+        context="Programming languages: Python, Java, and C++.",
+    )
+
+    assert result is False
+
+
+def test_technical_skill_validator_rejects_websockets_as_backend_framework():
+    service = AnswerValidationService()
+
+    result = service._has_misclassified_technical_skills(
+        query="Which backend frameworks are mentioned?",
+        answer=(
+            "Backend frameworks: FastAPI, Flask, and WebSockets."
+        ),
+        context=(
+            "Backend frameworks: FastAPI and Flask. "
+            "Protocols: WebSockets."
+        ),
+    )
+
+    assert result is True
+
+
+def test_technical_skill_validator_accepts_valid_backend_frameworks():
+    service = AnswerValidationService()
+
+    result = service._has_misclassified_technical_skills(
+        query="Which backend frameworks are mentioned?",
+        answer="Backend frameworks: FastAPI and Flask.",
+        context="Backend frameworks: FastAPI and Flask.",
+    )
+
+    assert result is False
+
+
+def test_technical_skill_validator_accepts_valid_ai_technologies():
+    service = AnswerValidationService()
+
+    result = service._has_misclassified_technical_skills(
+        query=(
+            "Which programming languages, AI technologies, "
+            "and backend frameworks are mentioned?"
+        ),
+        answer=(
+            "AI technologies: RAG, ChromaDB, Hugging Face, "
+            "TensorFlow, Keras, and scikit-learn."
+        ),
+        context=(
+            "AI / GenAI: RAG, ChromaDB, Hugging Face, "
+            "TensorFlow, Keras, and scikit-learn."
+        ),
+    )
+
+    assert result is False
+
+
+def test_technical_skill_validator_rejects_fastapi_as_ai_technology():
+    service = AnswerValidationService()
+
+    result = service._has_misclassified_technical_skills(
+        query=(
+            "Which programming languages, AI technologies, "
+            "and backend frameworks are mentioned?"
+        ),
+        answer="AI technologies: RAG, FastAPI, and ChromaDB.",
+        context=(
+            "AI / GenAI: RAG and ChromaDB. "
+            "Backend / MLOps: FastAPI."
+        ),
+    )
+
+    assert result is True
+
+
+def test_named_entity_validator_accepts_technical_category_labels():
+    service = AnswerValidationService()
+
+    answer = (
+        "Programming languages: Python, Java, and C++. [Source 1]\n"
+        "AI technologies: RAG and TensorFlow. [Source 1]\n"
+        "Backend frameworks: FastAPI and Flask. [Source 1]"
+    )
+
+    context = (
+        "Programming languages: Python, Java, and C++.\n"
+        "AI / GenAI: RAG and TensorFlow.\n"
+        "Backend / MLOps: FastAPI and Flask."
+    )
+
+    assert service._has_unsupported_named_entities(
+        answer=answer,
+        context=context,
+    ) is False
