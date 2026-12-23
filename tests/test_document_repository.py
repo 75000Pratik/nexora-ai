@@ -1,5 +1,6 @@
 import pytest
 from uuid import uuid4
+from unittest.mock import Mock
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, Session
@@ -283,3 +284,57 @@ def test_get_by_id_does_not_return_another_users_document(
     )
 
     assert result is None
+
+
+def test_create_rolls_back_when_commit_fails():
+    db = Mock()
+    db.commit.side_effect = RuntimeError("Database commit failed")
+
+    repository = DocumentRepository(db)
+
+    with pytest.raises(RuntimeError, match="Database commit failed"):
+        repository.create(
+            document_id=uuid4(),
+            user_id=uuid4(),
+            filename="sample.pdf",
+            content_type="application/pdf",
+        )
+
+    db.add.assert_called_once()
+    db.commit.assert_called_once()
+    db.rollback.assert_called_once()
+    db.refresh.assert_not_called()
+
+
+def test_delete_rolls_back_when_commit_fails():
+    db = Mock()
+    db.commit.side_effect = RuntimeError("Database commit failed")
+
+    repository = DocumentRepository(db)
+    document = Mock()
+
+    with pytest.raises(RuntimeError, match="Database commit failed"):
+        repository.delete(document)
+
+    db.delete.assert_called_once_with(document)
+    db.commit.assert_called_once()
+    db.rollback.assert_called_once()
+
+
+def test_update_status_rolls_back_when_commit_fails():
+    db = Mock()
+    db.commit.side_effect = RuntimeError("Database commit failed")
+
+    repository = DocumentRepository(db)
+    document = Mock()
+
+    with pytest.raises(RuntimeError, match="Database commit failed"):
+        repository.update_status(
+            document,
+            DocumentStatus.ready,
+        )
+
+    assert document.status == DocumentStatus.ready.value
+    db.commit.assert_called_once()
+    db.rollback.assert_called_once()
+    db.refresh.assert_not_called()

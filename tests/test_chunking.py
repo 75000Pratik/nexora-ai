@@ -82,3 +82,17 @@ def test_chunk_text_preserves_paragraph_boundary_with_overlap():
     assert chunks[0].text == "First paragraph."
     assert chunks[1].text == "Second paragraph."
     assert chunks[1].start_char == text.index("Second paragraph.")
+
+
+def test_chunk_text_rejects_invalid_chunk_size():
+    with pytest.raises(ValueError):
+        chunk_text("hello", chunk_size=0)
+
+
+def test_chunk_text_rejects_negative_overlap():
+    with pytest.raises(ValueError):
+        chunk_text("hello", chunk_size=5, overlap=-1)
+
+
+def test_chunk_text_returns_empty_list_for_empty_text():
+    assert chunk_text("") == []

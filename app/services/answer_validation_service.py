@@ -1,7 +1,10 @@
+from ast import pattern
 import logging
 import re
 
 import httpx
+from opentelemetry import context
+from pydantic_settings import sources
 
 from app.schemas import answer
 from app.services.llm_service import LLMService
@@ -16,6 +19,7 @@ class AnswerValidationService:
     ) -> None:
         self.llm_service = LLMService(client)
 
+
     def _has_unsupported_named_entities(
         self,
         answer: str,
@@ -26,16 +30,14 @@ class AnswerValidationService:
             r"[A-Z][a-zA-Z0-9]*(?:[-.][A-Za-z0-9]+)*\b"
         )
 
-        answer_entities = {
-            match.group(0).casefold()
-            for match in re.finditer(pattern, answer)
-        }
-        context_entities = {
-            match.group(0).casefold()
-            for match in re.finditer(pattern, context)
-        }
+        answer_for_entity_check = re.sub(
+            r"(?m)^\s*(?:(?:[-*•]\s*)|(?:\d+[.)]\s*))?[A-Z]",
+            lambda match: match.group(0).lower(),
+            answer,
+        )
 
         ignored_entities = {
+            "it",
             "the",
             "a",
             "an",
@@ -48,19 +50,48 @@ class AnswerValidationService:
             "technologies",
             "frameworks",
             "source",
+            "additionally",
+            "pdf",
+            "pdfs",
         }
 
-        answer_entities -= ignored_entities
-        context_entities -= ignored_entities
+        logger.info(
+            "Answer being checked for named entities: %r",
+            answer,
+        )
 
-        unsupported_entities = answer_entities - context_entities
+        answer_entities = {
+            match.group(0).casefold()
+            for match in re.finditer(pattern, answer_for_entity_check)
+        } - ignored_entities
+
+        context_lower = re.sub(
+            r"-\s+",
+            "-",
+            context.casefold(),
+        )
+
+        unsupported_entities = {
+            entity
+            for entity in answer_entities
+            if not re.search(
+                rf"\b{re.escape(entity)}\b",
+                context_lower,
+            )
+        }
+
+        logger.info(
+            "Extracted answer entities: %s",
+            sorted(answer_entities),
+        )
 
         logger.info(
             "Unsupported named entities detected: %s",
             sorted(unsupported_entities),
         )
 
-        return not answer_entities.issubset(context_entities)
+        return bool(unsupported_entities)
+
 
     @staticmethod
     def _extract_cited_claims(
@@ -77,6 +108,9 @@ class AnswerValidationService:
         )
         for sentence in sentences:
             if not sentence.strip():
+                continue
+
+            if sentence.strip().endswith(":"):
                 continue
 
             citations = re.findall(
@@ -123,6 +157,34 @@ class AnswerValidationService:
 
         return claims or None
 
+    @staticmethod
+    def _is_exact_list_item_supported(
+        claim: str,
+        evidence: str,
+    ) -> bool:
+        claim_text = re.sub(
+            r"^\s*[-*•]\s*",
+            "",
+            claim,
+        ).strip()
+
+        normalized_claim = re.sub(
+            r"\s+",
+            " ",
+            claim_text,
+        ).casefold()
+
+        normalized_evidence = re.sub(
+            r"\s+",
+            " ",
+            evidence,
+        ).casefold()
+
+        return bool(
+            normalized_claim
+            and normalized_claim in normalized_evidence
+        )
+
     def are_citations_supported(
         self,
         answer: str,
@@ -156,6 +218,12 @@ class AnswerValidationService:
             "and project associations carefully.\n"
             "5. If the evidence is insufficient or ambiguous, "
             "return UNSUPPORTED.\n"
+            "6. For short skills, keywords, and bullet-list items, "
+            "an exact term appearing in the cited evidence is "
+            "sufficient support. Do not require the claim to be "
+            "a complete sentence.\n"
+            "7. Ignore bullet markers and formatting when comparing "
+            "a list item with the cited evidence.\n"
             "Reply with exactly one word: SUPPORTED or UNSUPPORTED."
         )
 
@@ -163,6 +231,28 @@ class AnswerValidationService:
             claims,
             start=1,
         ):
+            is_bullet = bool(
+                re.match(r"^\s*[-*•]\s+", claim)
+            )
+
+            is_exact_match = (
+                is_bullet
+                and any(
+                    self._is_exact_list_item_supported(
+                        claim=claim,
+                        evidence=source,
+                    )
+                    for source in cited_sources
+                )
+            )
+
+            if is_exact_match:
+                logger.info(
+                    "Citation verification passed: claim=%d, exact list item match.",
+                    index,
+                )
+                continue
+
             evidence = "\n\n".join(cited_sources)
 
             prompt = (
@@ -408,6 +498,7 @@ class AnswerValidationService:
         )
 
 
+
     def assign_citations(
         self,
         answer: str,
@@ -442,17 +533,48 @@ class AnswerValidationService:
 
                 supported_sources = []
 
+                is_bullet = bool(
+                    re.match(r"^\s*[-*•]\s+", sentence)
+                )
+
                 for index, source in enumerate(sources, start=1):
                     candidate = f"{sentence} [Source {index}]"
 
-                    if self.are_citations_supported(
+                    is_exact_match = (
+                        is_bullet
+                        and self._is_exact_list_item_supported(
+                            claim=sentence,
+                            evidence=source,
+                        )
+                    )
+
+                    if is_exact_match or self.are_citations_supported(
                         answer=candidate,
                         sources=[source],
                     ):
                         supported_sources.append(index)
 
                 if not supported_sources:
-                    return None
+                    all_source_numbers = list(range(1, len(sources) + 1))
+
+                    citation_text = " ".join(
+                        f"[Source {index}]"
+                        for index in all_source_numbers
+                    )
+
+                    candidate = f"{sentence} {citation_text}"
+
+                    if not self.are_citations_supported(
+                        answer=candidate,
+                        sources=sources,
+                    ):
+                        logger.warning(
+                            "Citation assignment failed for claim: %r",
+                            sentence,
+                        )
+                        return None
+
+                    supported_sources = all_source_numbers
 
                 citation_text = " ".join(
                     f"[Source {index}]"

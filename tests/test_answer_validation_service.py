@@ -698,6 +698,26 @@ def test_assign_citations_uses_supporting_sources():
     )
 
 
+def test_assign_citations_uses_combined_sources_when_needed():
+    service = AnswerValidationService()
+    service.are_citations_supported = Mock(
+        side_effect=[False, False, True]
+    )
+
+    result = service.assign_citations(
+        answer="- Python and FastAPI are mentioned.",
+        sources=[
+            "Python is listed.",
+            "FastAPI is listed.",
+        ],
+    )
+
+    assert result == (
+        "- Python and FastAPI are mentioned. "
+        "[Source 1] [Source 2]"
+    )
+
+
 def test_technical_skill_validator_rejects_docker_as_programming_language():
     service = AnswerValidationService()
 
@@ -817,3 +837,135 @@ def test_named_entity_validator_accepts_technical_category_labels():
         answer=answer,
         context=context,
     ) is False
+
+
+
+def test_are_citations_supported_rejects_answer_without_valid_claims():
+    service = AnswerValidationService()
+    service.llm_service.generate = Mock()
+
+    result = service.are_citations_supported(
+        answer="The pipeline used Amazon Bedrock.",
+        sources=["The pipeline used Amazon Bedrock."],
+    )
+
+    assert result is False
+    service.llm_service.generate.assert_not_called()
+
+
+def test_misclassified_skill_stops_at_next_category():
+    service = AnswerValidationService()
+
+    result = service._has_misclassified_technical_skills(
+        query=(
+            "Which programming languages, AI technologies, "
+            "and backend frameworks are mentioned?"
+        ),
+        answer=(
+            "Programming languages: Python and Docker. "
+            "Backend frameworks: FastAPI."
+        ),
+        context=(
+            "Programming languages: Python. "
+            "Backend frameworks: FastAPI. Docker is a tool."
+        ),
+    )
+
+    assert result is True
+
+
+def test_is_supported_rejects_misclassified_skill_before_llm():
+    service = AnswerValidationService()
+    service.llm_service.generate = Mock()
+
+    result = service.is_supported(
+        query="Which programming languages are mentioned?",
+        answer="Programming languages: Python and FastAPI.",
+        context="Programming languages: Python and FastAPI.",
+    )
+
+    assert result is False
+    service.llm_service.generate.assert_not_called()
+
+
+def test_assign_citations_preserves_blank_lines_and_headings():
+    service = AnswerValidationService()
+    service.are_citations_supported = Mock(return_value=True)
+
+    result = service.assign_citations(
+        answer="\nTechnical skills:\nPython is listed.",
+        sources=["Python is listed."],
+    )
+
+    assert result == (
+        "\nTechnical skills:\nPython is listed. [Source 1]"
+    )
+
+
+def test_assign_citations_returns_none_without_supporting_source():
+    service = AnswerValidationService()
+    service.are_citations_supported = Mock(return_value=False)
+
+    result = service.assign_citations(
+        answer="Python is listed.",
+        sources=["The resume mentions Java."],
+    )
+
+    assert result is None
+
+
+def test_named_entity_validator_accepts_pdf_and_pdfs():
+    service = AnswerValidationService()
+
+    result = service._has_unsupported_named_entities(
+        answer=(
+            "The assistant supports PDF ingestion "
+            "and processes PDFs."
+        ),
+        context=(
+            "The assistant supports PDF ingestion "
+            "through PDF upload."
+        ),
+    )
+
+    assert result is False
+
+
+def test_named_entity_validator_accepts_terms_with_different_capitalization():
+    service = AnswerValidationService()
+
+    result = service._has_unsupported_named_entities(
+        answer="Development and Protocols are mentioned in the resume.",
+        context="The resume mentions development and protocols.",
+    )
+
+    assert result is False
+
+
+def test_extract_cited_claims_skips_uncited_headings():
+    result = AnswerValidationService._extract_cited_claims(
+        answer=(
+            "Skills:\n"
+            "- Active Listening [Source 1] [Source 3]\n"
+            "- Time Management [Source 1]"
+        ),
+        sources=[
+            "Active Listening and Time Management.",
+            "Other source.",
+            "Active Listening.",
+        ],
+    )
+
+    assert result == [
+        (
+            "- Active Listening",
+            [
+                "Active Listening and Time Management.",
+                "Active Listening.",
+            ],
+        ),
+        (
+            "- Time Management",
+            ["Active Listening and Time Management."],
+        ),
+    ]

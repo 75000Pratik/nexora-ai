@@ -79,3 +79,10 @@ def test_mean_reciprocal_rank_rejects_mismatched_inputs():
             [["A", "B"]],
             [],
         )
+
+
+def test_recall_at_k_returns_zero_when_relevant_ids_are_empty():
+    retrieved = ["A", "B", "C"]
+    relevant = set()
+
+    assert recall_at_k(retrieved, relevant, 2) == 0.0

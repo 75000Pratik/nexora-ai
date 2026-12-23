@@ -1,10 +1,14 @@
 import httpx
+import logging
+import time
 
 from app.core.config import settings
 from app.core.exceptions import (
     LLMServiceError,
     LLMServiceTimeoutError,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class LLMService:
@@ -37,6 +41,9 @@ class LLMService:
             "You are Nexora AI, a helpful knowledge assistant."
         ),
     ) -> str:
+
+        started_at = time.perf_counter()
+
         try:
             response = self.client.post(
                 f"{self.base_url}/api/chat",
@@ -55,6 +62,7 @@ class LLMService:
                     "stream": False,
                     "options": {
                         "temperature": 0,
+                        "num_predict": 512,
                     },
                 },
                 timeout=settings.llm_timeout_seconds,
@@ -70,9 +78,27 @@ class LLMService:
                     "LLM provider returned an empty or invalid answer."
                 )
 
+            logger.info(
+                "Ollama generation completed: model=%s, duration=%.2fs, "
+                "prompt_chars=%d, answer_chars=%d",
+                self.model,
+                time.perf_counter() - started_at,
+                len(prompt),
+                len(answer),
+)
+
             return answer.strip()
 
         except httpx.TimeoutException as exc:
+            logger.warning(
+                "Ollama request timed out: model=%s, duration=%.2fs, "
+                "timeout=%.1fs, prompt_chars=%d",
+                self.model,
+                time.perf_counter() - started_at,
+                settings.llm_timeout_seconds,
+                len(prompt),
+            )
+
             raise LLMServiceTimeoutError(
                 "LLM provider request timed out."
             ) from exc
