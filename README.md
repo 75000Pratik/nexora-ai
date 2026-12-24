@@ -35,6 +35,55 @@ The goal of Nexora AI is to go beyond basic vector-based RAG systems by combinin
 - Containerized deployment using Docker Compose
 - API health monitoring and structured logging
 
+## API Reference
+
+Base URL: `http://localhost:8000`
+
+Interactive API documentation: `http://localhost:8000/docs`
+
+### Authentication
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/auth/register` | Register a new user |
+| POST | `/auth/login` | Authenticate and obtain an access token |
+| GET | `/auth/me` | Retrieve the authenticated user's profile |
+
+### Documents
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/documents/upload` | Upload a PDF document |
+| GET | `/documents` | List available documents |
+| GET | `/documents/{document_id}` | Retrieve a document |
+| DELETE | `/documents/{document_id}` | Delete a document |
+
+### Projects
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/projects` | Create a project |
+| GET | `/projects` | List projects |
+| GET | `/projects/{project_id}` | Retrieve a project |
+| DELETE | `/projects/{project_id}` | Delete a project |
+
+### Retrieval and Question Answering
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/search` | Search indexed document content |
+| POST | `/ask` | Generate document-grounded answers with citations |
+
+### Monitoring
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/health` | Check application health |
+| GET | `/ready` | Check database, vector store, and LLM readiness |
+| GET | `/metrics` | Retrieve application metrics |
+
+Protected endpoints require authentication using a Bearer access token.
+
 ## Application Screenshots
 
 ### Login
