@@ -21,6 +21,34 @@ The goal of Nexora AI is to go beyond basic vector-based RAG systems by combinin
 - Structured logging and request tracking
 - Containerization and deployment
 
+## Key Features
+
+- Secure user registration and JWT-based authentication
+- PDF document upload and processing
+- Project-based document organization
+- Hybrid semantic and keyword search
+- Context-aware question answering
+- Cross-encoder reranking for retrieval relevance
+- Source references in generated responses
+- React-based web interface
+- Persistent storage using PostgreSQL and Qdrant
+- Containerized deployment using Docker Compose
+- API health monitoring and structured logging
+
+## Application Screenshots
+
+### Login
+![Nexora AI Login](docs/screenshots/login.png)
+
+### Dashboard
+![Nexora AI Dashboard](docs/screenshots/dashboard.png)
+
+### Document Management
+![Nexora AI Documents](docs/screenshots/documents.png)
+
+### Question Answering
+![Nexora AI Question Answering](docs/screenshots/question-answering.png)
+
 ## Current Status
 
 The project has progressed beyond its initial foundation phase.
@@ -110,10 +138,46 @@ Response with Sources
 | Containerization | Docker                 |
 | Orchestration    | Docker Compose         |
 
+## Frontend
+
+Nexora AI includes a React-based web interface for interacting with the platform.
+
+**Technology:**
+- React 19
+- Vite
+- JavaScript
+- CSS
+
+### Run the Frontend
+
+Prerequisites: Node.js 22 or later.
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+Open the development server in your browser:
+
+```text
+http://localhost:5173
+```
+
+The frontend communicates with the FastAPI backend through the configured `/api` proxy.
+
 ## Project Structure
 
 ```text
 nexora-ai/
+|-- frontend/
+|   |-- src/
+|   |   |-- App.jsx
+|   |   |-- Auth.jsx
+|   |   |-- api.js
+|   |   `-- ...
+|   |-- package.json
+|   `-- vite.config.js
 |-- app/
 |   |-- api/
 |   |-- core/
