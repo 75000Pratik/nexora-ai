@@ -3,8 +3,6 @@ import logging
 import re
 
 import httpx
-from opentelemetry import context
-from pydantic_settings import sources
 
 from app.schemas import answer
 from app.services.llm_service import LLMService
@@ -25,72 +23,42 @@ class AnswerValidationService:
         answer: str,
         context: str,
     ) -> bool:
-        pattern = (
-            r"\b(?:Amazon\s+)?"
-            r"[A-Z][a-zA-Z0-9]*(?:[-.][A-Za-z0-9]+)*\b"
+        """Reject unsupported technical names and named services."""
+
+        patterns = (
+            r"\bAmazon\s+[A-Z][A-Za-z0-9]*(?:[-.][A-Za-z0-9]+)*\b",
+            r"\b[A-Z]{2,}(?:[-.][A-Z0-9]+)*\b",
+            r"\b[A-Z][a-z]+[A-Z][A-Za-z0-9]*\b",
+            r"\bClaude\s+\d+(?:\.\d+)?\b",
         )
 
-        answer_for_entity_check = re.sub(
-            r"(?m)^\s*(?:(?:[-*•]\s*)|(?:\d+[.)]\s*))?[A-Z]",
-            lambda match: match.group(0).lower(),
-            answer,
-        )
+        entities = set()
 
-        ignored_entities = {
-            "it",
-            "the",
-            "a",
-            "an",
-            "your",
-            "this",
-            "these",
-            "those",
-            "programming",
-            "languages",
-            "technologies",
-            "frameworks",
-            "source",
-            "additionally",
-            "pdf",
-            "pdfs",
-        }
+        for pattern in patterns:
+            entities.update(re.findall(pattern, answer))
 
-        logger.info(
-            "Answer being checked for named entities: %r",
-            answer,
-        )
-
-        answer_entities = {
-            match.group(0).casefold()
-            for match in re.finditer(pattern, answer_for_entity_check)
-        } - ignored_entities
-
-        context_lower = re.sub(
+        context_normalized = re.sub(
             r"-\s+",
             "-",
             context.casefold(),
         )
 
-        unsupported_entities = {
+        unsupported = [
             entity
-            for entity in answer_entities
+            for entity in entities
             if not re.search(
-                rf"\b{re.escape(entity)}\b",
-                context_lower,
+                rf"(?<!\w){re.escape(entity.casefold())}(?!\w)",
+                context_normalized,
             )
-        }
+        ]
 
-        logger.info(
-            "Extracted answer entities: %s",
-            sorted(answer_entities),
-        )
+        if unsupported:
+            logger.warning(
+                "Unsupported named entities detected: %s",
+                unsupported,
+            )
 
-        logger.info(
-            "Unsupported named entities detected: %s",
-            sorted(unsupported_entities),
-        )
-
-        return bool(unsupported_entities)
+        return bool(unsupported)
 
 
     @staticmethod
